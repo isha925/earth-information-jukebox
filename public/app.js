@@ -31,6 +31,32 @@ let runToken = 0;
 let geminiSpeechWaitResolve = null;
 let pendingDetails = null;
 
+// Base URL for API requests. Allows a static GitHub Pages frontend to securely
+// talk to a hosted backend (e.g. Render/Railway) where API keys remain secret.
+function getApiBase() {
+  const urlParam = new URLSearchParams(window.location.search).get("backend");
+  if (urlParam) {
+    try {
+      const parsed = new URL(urlParam).origin;
+      localStorage.setItem("jukebox_backend_url", parsed);
+      return parsed;
+    } catch (_e) {}
+  }
+  return (
+    window.JUKEBOX_API_BASE ||
+    localStorage.getItem("jukebox_backend_url") ||
+    ""
+  );
+}
+
+function apiUrl(endpoint) {
+  const base = getApiBase();
+  if (!base) {
+    return endpoint;
+  }
+  return `${base.replace(/\/+$/, "")}${endpoint}`;
+}
+
 // Preferred reply language by country / place (BCP-47). Used when Speak = Auto.
 const COUNTRY_REPLY_LANGUAGE = {
   Nepal: "ne-NP",
@@ -743,7 +769,7 @@ function speakWithBrowser(text, lang = FALLBACK_LANGUAGE) {
 }
 
 function speakWithGeminiTts(text, lang, token = runToken) {
-  return fetch("/api/tts", {
+  return fetch(apiUrl("/api/tts"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, language: lang })
@@ -1053,7 +1079,7 @@ async function applySonify(sonify) {
 
 async function loadDefaultTrack() {
   try {
-    const response = await fetch("/api/eic-tracks");
+    const response = await fetch(apiUrl("/api/eic-tracks"));
     const data = await response.json();
     const track = data.tracks?.[0];
     if (track) {
@@ -1152,7 +1178,7 @@ async function playNasaDirect(kind, question = "", options = {}) {
       params.set("date", date);
     }
     params.set("place", place);
-    const response = await fetch(`/api/nasa-weather?${params.toString()}`);
+    const response = await fetch(apiUrl(`/api/nasa-weather?${params.toString()}`));
     const data = await response.json();
     if (!response.ok || data.error) {
       const err = new Error(
@@ -1195,7 +1221,7 @@ async function playNasaDirect(kind, question = "", options = {}) {
     return { reply, sonify, spoke: false };
   }
 
-  const response = await fetch("/api/gistemp");
+  const response = await fetch(apiUrl("/api/gistemp"));
   const data = await response.json();
   if (!response.ok || data.error) {
     throw new Error(data.error || "GISTEMP failed");
